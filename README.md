@@ -2,7 +2,7 @@
 
 Қазақ тіліндегі Mafia ойыны ботының жобасы. 16 рөл, ойын логикасы, экономика жүйесі және статистика жоспарланған.
 
-> **Ағымдағы күйі:** 🚧 Әзірлеу үстінде (қазір тек конфигурация қабаты — `config.py`, `requirements.txt`, `.env.example` дайын; `main.py`, дерекқор және хэндлерлер әлі қосылмаған).
+> **Ағымдағы күйі:** 🚧 Әзірлеу үстінде (`config.py`, `database/`, `main.py`, `tests/` дайын; негізгі ойын хэндлерлері әлі жазылуда).
 
 [![Python](https://img.shields.io/badge/Python-3.10+-blue.svg)](https://python.org)
 [![aiogram](https://img.shields.io/badge/aiogram-3.24-blue.svg)](https://docs.aiogram.dev)
@@ -27,10 +27,10 @@
 ## ✨ Ерекшеліктері (жоспар)
 
 ### 🎮 Ойын
-- ⏳ **16 рөл**: 9 бейбіт, 3 көлеңкелі, 4 бейтарап
+- ⏳ **16 рөл**: 9 бейбіт, 3 көлеңкелі, 4 бейтарап (`4–30` ойыншы, `shadow = n // 3`)
 - ⏳ **Толық ойын циклі**: Тіркеу → Түн → Күн → Дауыс беру → Жеңіс
 - ⏳ **Автоматты таймерлер**: Конфигурациядан басқарылады
-- ⏳ **Жеңіс шарттары**: Бейбіт, Көлеңкелі, Бейтарап
+- ⏳ **Жеңіс шарттары**: Бейбіт, Көлеңкелі, Бейтарап (`check_winner` + `get_bonus_winners` дайын)
 - ⏳ **Пассивті рөлдер**: Lucky (50%), Vengeful (кек), Junior Detective
 
 ### 💰 Экономика
@@ -75,7 +75,10 @@ nano .env  # BOT_TOKEN және OWNER_ID енгізу
 # 5. Конфигурацияны тексеру
 python config.py
 
-# 6. Ботты іске қосу (main.py қосылғаннан кейін)
+# 6. Негізгі тесттерді іске қосу
+python -m unittest discover -s tests -v
+
+# 7. Ботты іске қосу
 python main.py
 ```
 
@@ -97,7 +100,7 @@ DEBUG=false                                       # Әзірлеу режимі
 
 ```python
 # Ойын
-min_players: 9              # Минимум
+min_players: 4              # Минимум
 max_players: 30             # Максимум
 registration_time: 60       # Тіркеу (сек)
 extend_time: 30             # /extend қосымша уақыты (сек)
@@ -189,7 +192,7 @@ roles: {'peaceful': 5, 'neutral': 10, 'shadow': 20}  # 💎
 
 ```
 1. ТІРКЕУ (60с)
-   /game → [[Қосылу]] → 9-30 ойыншы
+   /game → [[Қосылу]] → 4-30 ойыншы
    
 2. РӨЛДЕР ҮЛЕСТІРІЛЕДІ
    Әр ойыншыға жеке хабарлама
@@ -269,16 +272,19 @@ group_stats         - Топ статистикасы
 
 ```
 shadowkzbot/
-├── main.py                    # Бастау (жоспар)
-├── config.py                  # Конфиг
+├── main.py                    # Бастау
+├── config.py                  # Конфиг (4–30, n // 3)
 ├── requirements.txt           # Тәуелділіктер
 ├── .env.example               # Орта айнымалылары үлгісі
 ├── README.md                  # Құжаттама
 │
-├── database/                  # Database (жоспар)
-│   ├── models.py              # Рөлдер, схемалар
-│   ├── db.py                  # CRUD
-│   └── queries.py             # SQL
+├── database/                  # Database
+│   ├── __init__.py            # Экспорттар
+│   ├── models.py              # 16 рөл, ережелер, SQL схема
+│   └── db.py                  # Асинхронды CRUD (aiosqlite)
+│
+├── tests/                     # Unit-тесттер
+│   └── test_core.py           # Конфиг, баланс, жеңіс шарттары, схема
 │
 ├── handlers/                  # Хэндлерлер (жоспар)
 │   ├── private/               # Жеке (7)
@@ -294,7 +300,13 @@ shadowkzbot/
 
 ```python
 # 1. database/models.py
-ROLES['peaceful']['new_role'] = '🆕 Жаңа'
+ROLE_INFO['new_role'] = RoleDefinition(
+    key='new_role',
+    team='peaceful',
+    name_kk='Жаңа',
+    emoji='🆕',
+    description_kk='...',
+)
 
 # 2. utils/role_manager.py
 priority_roles.append('new_role')
@@ -329,18 +341,18 @@ python config.py
 
 ## 📈 Roadmap
 
-### v0.1 (Қазір)
-- [x] `config.py` (деректер құрылымы, валидация, баланс)
-- [x] `requirements.txt`, `.env.example`, `.gitignore`
-- [x] Негізгі құжаттама (`README.md`)
+### v0.2 (Қазір)
+- [x] `config.py` (`4–30` ойыншы, `n // 3` формуласы, валидация, арбитражсыз экономика)
+- [x] `database/` (`models.py`: 16 рөл, `build_role_pool`, `check_winner`, 12 кесте; `db.py`: асинхронды CRUD)
+- [x] `main.py` (`aiogram 3.x`, `/start`, `/help`, `/roles`)
+- [x] `tests/test_core.py` (unit-тесттер)
+- [x] `requirements.txt`, `.env.example`, `.gitignore`, `README.md`
 
 ### v1.0 (Әзірлеу жоспары)
-- [ ] `main.py` және негізгі іске қосу
-- [ ] Дерекқор қабаты (`database/`)
-- [ ] 16 рөл
-- [ ] Толық ойын циклі
-- [ ] Экономика
-- [ ] Статистика
+- [ ] Толық ойын циклі (тіркеу → түн → таң → талқылау → дауыс беру → жеңіс)
+- [ ] Жеке және топтық хэндлерлер
+- [ ] Экономика және дүкен хэндлерлері
+- [ ] Статистика және рейтинг командалары
 
 ### v1.1 (Жоспар)
 - [ ] /settings

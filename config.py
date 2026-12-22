@@ -10,16 +10,36 @@ import os
 from dotenv import load_dotenv
 
 
+def calculate_team_counts(player_count: int) -> dict[str, int]:
+    """
+    Ойыншылар санына қарай командалар санын есептеу.
+
+    - Көлеңкелі топ: n // 3 (тура әр 3 ойыншыға +1)
+    - Бейтарап: 17-ден бастап әр 3 ойыншыға +1 (17, 20, 23, 26 -> 1..4)
+    - Бейбіт тұрғындар: қалғаны
+    """
+    if player_count < 4 or player_count > 30:
+        raise ValueError(f"Ойыншылар саны 4–30 аралығында болуы керек (алынды: {player_count})!")
+
+    shadow = player_count // 3
+    if player_count < 17:
+        neutral = 0
+    elif player_count < 20:
+        neutral = 1
+    elif player_count < 23:
+        neutral = 2
+    elif player_count < 26:
+        neutral = 3
+    else:
+        neutral = 4
+
+    peaceful = player_count - shadow - neutral
+    return {"peaceful": peaceful, "shadow": shadow, "neutral": neutral}
+
+
 def _default_role_distribution() -> dict[int, dict[str, int]]:
-    """Ойыншылар санына қарай рөлдердің әдепкі бөлінуі"""
-    return {
-        9: {"peaceful": 5, "shadow": 3, "neutral": 1},
-        12: {"peaceful": 6, "shadow": 4, "neutral": 2},
-        15: {"peaceful": 8, "shadow": 5, "neutral": 2},
-        20: {"peaceful": 11, "shadow": 6, "neutral": 3},
-        25: {"peaceful": 14, "shadow": 7, "neutral": 4},
-        30: {"peaceful": 17, "shadow": 9, "neutral": 4},
-    }
+    """4–30 ойыншыға арналған әдепкі команда бөлінісі"""
+    return {n: calculate_team_counts(n) for n in range(4, 31)}
 
 
 def _default_exchange_rates() -> dict[str, dict[int, int]]:
@@ -100,7 +120,7 @@ class TgBot:
 @dataclass
 class GameConfig:
     """Ойын конфигурациясы"""
-    min_players: int = 9
+    min_players: int = 4
     max_players: int = 30
     registration_time: int = 60  # секунд
     extend_time: int = 30  # /extend командасы үшін қосымша секунд
@@ -199,8 +219,8 @@ def validate_config(config: Config) -> bool:
     if not config.db.path:
         raise ValueError("DATABASE_PATH бос болмауы керек!")
 
-    if config.game.min_players < 9:
-        raise ValueError("Минималды ойыншылар саны 9-дан кем болмауы керек!")
+    if config.game.min_players < 4:
+        raise ValueError("Минималды ойыншылар саны 4-тен кем болмауы керек!")
 
     if config.game.max_players > 30:
         raise ValueError("Максималды ойыншылар саны 30-дан көп болмауы керек!")
