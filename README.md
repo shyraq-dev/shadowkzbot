@@ -1,6 +1,8 @@
 # 🎭 ShadowKZ - Қазақша Mafia Telegram Боты
 
-Толық функционалды, қазақ тілінде Mafia ойыны боты. 16 рөл, толық ойын логикасы, экономика жүйесі және статистика.
+Қазақ тіліндегі Mafia ойыны ботының жобасы. 16 рөл, ойын логикасы, экономика жүйесі және статистика жоспарланған.
+
+> **Ағымдағы күйі:** 🚧 Әзірлеу үстінде (қазір тек конфигурация қабаты — `config.py`, `requirements.txt`, `.env.example` дайын; `main.py`, дерекқор және хэндлерлер әлі қосылмаған).
 
 [![Python](https://img.shields.io/badge/Python-3.10+-blue.svg)](https://python.org)
 [![aiogram](https://img.shields.io/badge/aiogram-3.24-blue.svg)](https://docs.aiogram.dev)
@@ -22,25 +24,25 @@
 
 ---
 
-## ✨ Ерекшеліктері
+## ✨ Ерекшеліктері (жоспар)
 
 ### 🎮 Ойын
-- ✅ **16 рөл**: 9 бейбіт, 3 көлеңкелі, 4 бейтарап
-- ✅ **Толық ойын циклі**: Тіркеу → Түн → Күн → Дауыс беру → Жеңіс
-- ✅ **Автоматты таймерлер**: Настройкадан басқарылады
-- ✅ **Жеңіс шарттары**: Бейбіт, Көлеңкелі, Бейтарап
-- ✅ **Пассивті рөлдер**: Lucky (50%), Vengeful (кек), Junior Detective
+- ⏳ **16 рөл**: 9 бейбіт, 3 көлеңкелі, 4 бейтарап
+- ⏳ **Толық ойын циклі**: Тіркеу → Түн → Күн → Дауыс беру → Жеңіс
+- ⏳ **Автоматты таймерлер**: Конфигурациядан басқарылады
+- ⏳ **Жеңіс шарттары**: Бейбіт, Көлеңкелі, Бейтарап
+- ⏳ **Пассивті рөлдер**: Lucky (50%), Vengeful (кек), Junior Detective
 
 ### 💰 Экономика
-- ✅ **Екі валюта**: Тиын (🪙) және Алмаз (💎)
-- ✅ **Дүкен**: Заттар, рөлдер, айырбастау
-- ✅ **Сыйлықтар**: Жеңіс/жеңіліс, win streak
-- ✅ **Рейтинг жүйесі**: Жеке және топ рейтингі
+- ⏳ **Екі валюта**: Тиын (🪙) және Алмаз (💎)
+- ⏳ **Дүкен**: Заттар, рөлдер, айырбастау
+- ⏳ **Сыйлықтар**: Жеңіс/жеңіліс, win streak
+- ⏳ **Рейтинг жүйесі**: Жеке және топ рейтингі
 
 ### 📊 Статистика
-- ✅ **Жеке профиль**: Баланс, ойындар, жеңіс пайызы
-- ✅ **Топ статистикасы**: 50 ойыншы, детальды ақпарат
-- ✅ **Жалпы рейтинг**: Топ 15 ойыншы
+- ⏳ **Жеке профиль**: Баланс, ойындар, жеңіс пайызы
+- ⏳ **Топ статистикасы**: 50 ойыншы, детальды ақпарат
+- ⏳ **Жалпы рейтинг**: Топ 15 ойыншы
 
 ---
 
@@ -55,8 +57,8 @@
 
 ```bash
 # 1. Репозиторийді клондау
-git clone https://github.com/yourusername/shadowkz-bot.git
-cd shadowkz-bot
+git clone https://github.com/shyraq-dev/shadowkzbot.git
+cd shadowkzbot
 
 # 2. Virtual environment құру
 python -m venv venv
@@ -70,7 +72,10 @@ pip install -r requirements.txt
 cp .env.example .env
 nano .env  # BOT_TOKEN және OWNER_ID енгізу
 
-# 5. Ботты іске қосу
+# 5. Конфигурацияны тексеру
+python config.py
+
+# 6. Ботты іске қосу (main.py қосылғаннан кейін)
 python main.py
 ```
 
@@ -85,6 +90,7 @@ BOT_TOKEN=1234567890:ABCdefGHIjklMNOpqrsTUVwxyz  # @BotFather-тен
 OWNER_ID=123456789                                # Сіздің Telegram ID
 DATABASE_PATH=shadowkz.db                         # Database файлы
 PAYMENT_TOKEN=                                    # Опция (төлем үшін)
+DEBUG=false                                       # Әзірлеу режимі
 ```
 
 ### config.py параметрлері
@@ -94,14 +100,18 @@ PAYMENT_TOKEN=                                    # Опция (төлем үш�
 min_players: 9              # Минимум
 max_players: 30             # Максимум
 registration_time: 60       # Тіркеу (сек)
+extend_time: 30             # /extend қосымша уақыты (сек)
 
 # Экономика
-win_coins: 100              # Жеңіс
-lose_coins: -50             # Жеңіліс
-streak_diamonds: 5          # Win streak
+win_coins: 100              # Жеңіс (🪙)
+lose_coins: -50             # Жеңіліс (🪙, теріс таңбамен сақталады)
+win_rating: 10              # Жеңіс рейтингі (⭐)
+lose_rating: -5             # Жеңіліс рейтингі (⭐)
+streak_diamonds: 5          # Win streak сыйлығы (💎)
+streak_required: 5          # Win streak үшін қажетті қатар жеңіс саны
 
 # Дүкен
-items: {'document': 200, 'shield': 500}  # 🪙
+items: {'fake_document': 200, 'shield': 500}  # 🪙
 roles: {'peaceful': 5, 'neutral': 10, 'shadow': 20}  # 💎
 ```
 
@@ -179,7 +189,7 @@ roles: {'peaceful': 5, 'neutral': 10, 'shadow': 20}  # 💎
 
 ```
 1. ТІРКЕУ (60с)
-   /game → [[Қосылу]] → 9-15 ойыншы
+   /game → [[Қосылу]] → 9-30 ойыншы
    
 2. РӨЛДЕР ҮЛЕСТІРІЛЕДІ
    Әр ойыншыға жеке хабарлама
@@ -215,14 +225,14 @@ roles: {'peaceful': 5, 'neutral': 10, 'shadow': 20}  # 💎
 
 | Санат | Зат | Баға |
 |-------|-----|------|
-| Заттар | 📄 Құжат | 200🪙 |
-| | 🛡 Қорғаныс | 500🪙 |
+| Заттар | 📄 Құжат (`fake_document`) | 200🪙 |
+| | 🛡 Қорғаныс (`shield`) | 500🪙 |
 | Рөлдер | 🎭 Бейбіт | 5💎 |
 | | 🎭 Бейтарап | 10💎 |
 | | 🎭 Көлеңкелі | 20💎 |
 | Айырбастау | 1💎 | 100🪙 |
 | | 2💎 | 200🪙 |
-| | 5💎 | 1000🪙 |
+| | 5💎 | 500🪙 |
 
 ### Сыйлықтар
 
@@ -258,26 +268,26 @@ group_stats         - Топ статистикасы
 ### Құрылым
 
 ```
-shadowkz_bot/
-├── main.py                    # Бастау
+shadowkzbot/
+├── main.py                    # Бастау (жоспар)
 ├── config.py                  # Конфиг
 ├── requirements.txt           # Тәуелділіктер
-├── .env                       # Настройкалар
+├── .env.example               # Орта айнымалылары үлгісі
 ├── README.md                  # Құжаттама
 │
-├── database/                  # Database
+├── database/                  # Database (жоспар)
 │   ├── models.py              # Рөлдер, схемалар
 │   ├── db.py                  # CRUD
 │   └── queries.py             # SQL
 │
-├── handlers/                  # Хэндлерлер
+├── handlers/                  # Хэндлерлер (жоспар)
 │   ├── private/               # Жеке (7)
 │   ├── group/                 # Топ (2)
 │   └── game/                  # Ойын (2)
 │
-├── keyboards/                 # Батырмалар
-├── utils/                     # Утилиттер
-└── filters/                   # Фильтрлер
+├── keyboards/                 # Батырмалар (жоспар)
+├── utils/                     # Утилиттер (жоспар)
+└── filters/                   # Фильтрлер (жоспар)
 ```
 
 ### Жаңа рөл қосу
@@ -303,25 +313,34 @@ async def callback_night_new(...):
 ## 🐛 Қателерді шешу
 
 ```bash
-# Database қатесі
+# Database қатесі (алдымен резервтік көшірме жасаңыз!)
+cp shadowkz.db shadowkz.db.bak
+# Қайта құру тек тестілеу кезінде қауіпсіз — барлық деректер жойылады:
 rm shadowkz.db && python main.py
 
 # Import қатесі
 pip install -r requirements.txt
 
-# Token қатесі
-cat .env  # Тексеру
+# Конфигурация мен .env тексеру
+python config.py
 ```
 
 ---
 
 ## 📈 Roadmap
 
-### v1.0 ✅ (Қазір)
-- [x] 16 рөл
-- [x] Толық ойын циклі
-- [x] Экономика
-- [x] Статистика
+### v0.1 (Қазір)
+- [x] `config.py` (деректер құрылымы, валидация, баланс)
+- [x] `requirements.txt`, `.env.example`, `.gitignore`
+- [x] Негізгі құжаттама (`README.md`)
+
+### v1.0 (Әзірлеу жоспары)
+- [ ] `main.py` және негізгі іске қосу
+- [ ] Дерекқор қабаты (`database/`)
+- [ ] 16 рөл
+- [ ] Толық ойын циклі
+- [ ] Экономика
+- [ ] Статистика
 
 ### v1.1 (Жоспар)
 - [ ] /settings
@@ -347,7 +366,7 @@ MIT License - [LICENSE](LICENSE)
 
 - **Telegram**: @Shyraq_Dev
 - **Email**: shyraqdev@gmail.com
-- **GitHub**: [shadowkz-bot](https://github.com/shyraq-dev/shadowkz-bot)
+- **GitHub**: [shadowkzbot](https://github.com/shyraq-dev/shadowkzbot)
 
 ---
 

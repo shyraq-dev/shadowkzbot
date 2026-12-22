@@ -25,12 +25,19 @@ wheels/
 
 # Environment
 .env
+.env.*
+!.env.example
 .venv
 
 # Database
 *.db
+*.db-wal
+*.db-shm
+*.db-journal
 *.sqlite
 *.sqlite3
+*.bak
+*.dump
 
 # IDE
 .vscode/
@@ -47,8 +54,10 @@ Thumbs.db
 *.log
 logs/
 
-# Testing
+# Testing & linters
 .pytest_cache/
+.mypy_cache/
+.ruff_cache/
 .coverage
 
 htmlcov/
