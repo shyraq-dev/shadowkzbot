@@ -367,6 +367,20 @@ class Database:
         async with self.conn.execute(sql, (game_id,)) as cursor:
             return [dict(row) for row in await cursor.fetchall()]
 
+    async def get_player(self, game_id: int, user_id: int) -> Optional[dict[str, Any]]:
+        """Ойыннан бір ойыншыны алу"""
+        async with self.conn.execute(
+            """
+            SELECT p.*, u.username, u.full_name
+            FROM players p
+            JOIN users u ON u.user_id = p.user_id
+            WHERE p.game_id = ? AND p.user_id = ?
+            """,
+            (game_id, user_id),
+        ) as cursor:
+            row = await cursor.fetchone()
+            return dict(row) if row else None
+
     async def set_player_role(self, game_id: int, user_id: int, role_key: str) -> None:
         """Ойыншыға рөл мен командасын тағайындау"""
         role = ROLE_INFO.get(role_key)
@@ -406,7 +420,30 @@ class Database:
         )
         await self.conn.commit()
 
+    async def increment_self_heal(self, game_id: int, user_id: int) -> None:
+        """Емшінің өзін-өзі емдеу санын арттыру"""
+        await self.conn.execute(
+            """
+            UPDATE players
+            SET self_heals_used = self_heals_used + 1
+            WHERE game_id = ? AND user_id = ?
+            """,
+            (game_id, user_id),
+        )
+        await self.conn.commit()
+
     # -------------------- ACTIONS & VOTES --------------------
+
+    async def clear_actor_actions(self, game_id: int, day_number: int, actor_id: int) -> None:
+        """Ойыншының осы түнгі бұрынғы әрекеттерін өшіру (мысалы, Сиқыршы режим ауыстырғанда)"""
+        await self.conn.execute(
+            """
+            DELETE FROM game_actions
+            WHERE game_id = ? AND day_number = ? AND actor_id = ?
+            """,
+            (game_id, day_number, actor_id),
+        )
+        await self.conn.commit()
 
     async def record_action(
         self,
@@ -512,6 +549,20 @@ class Database:
         )
         await self.conn.commit()
         return cursor.rowcount > 0
+
+    async def get_users_with_item(self, user_ids: list[int], item_key: str) -> set[int]:
+        """Берілген ойыншылардың ішінде заты бар user_id жиынын қайтару"""
+        if not user_ids:
+            return set()
+        placeholders = ",".join("?" for _ in user_ids)
+        async with self.conn.execute(
+            f"""
+            SELECT user_id FROM inventory
+            WHERE item_key = ? AND quantity > 0 AND user_id IN ({placeholders})
+            """,
+            [item_key, *user_ids],
+        ) as cursor:
+            return {int(row["user_id"]) for row in await cursor.fetchall()}
 
     # -------------------- FEEDBACK & NOTIFICATIONS --------------------
 

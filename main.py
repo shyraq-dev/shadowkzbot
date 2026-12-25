@@ -16,6 +16,7 @@ from aiogram.types import Message
 
 from config import load_config, validate_config
 from database import ROLE_INFO, TEAMS, Database
+from handlers import GameCoordinator, game_router, group_router
 
 core_router = Router(name="core")
 
@@ -44,9 +45,9 @@ async def cmd_start(message: Message, db: Database) -> None:
     await message.answer(
         "<b>🎭 ShadowKZ ботына қош келдіңіз!</b>\n\n"
         "Қазақ тіліндегі Mafia ойыны (4–30 ойыншы, 16 рөл).\n"
+        "Топта /game командасы арқылы ойын бастай аласыз.\n\n"
         "• /roles — барлық рөлдер анықтамасы\n"
-        "• /help — көмек\n\n"
-        "<i>Ескерту: негізгі ойын фазалары әзірлеу үстінде.</i>"
+        "• /help — командалар тізімі"
     )
 
 
@@ -54,10 +55,21 @@ async def cmd_start(message: Message, db: Database) -> None:
 async def cmd_help(message: Message) -> None:
     """/help командасы"""
     await message.answer(
-        "<b>ℹ️ Көмек</b>\n\n"
+        "<b>ℹ️ Командалар</b>\n\n"
+        "<b>Жеке:</b>\n"
         "/start — ботты бастау және тіркелу\n"
         "/roles — 16 рөлдің сипаттамасы\n"
-        "/help — осы хабарлама"
+        "/help — осы хабарлама\n\n"
+        "<b>Топта:</b>\n"
+        "/game — ойынға тіркеуді бастау\n"
+        "/extend — тіркеу уақытын созу\n"
+        "/begin — ойынды бірден бастау (әкімші)\n"
+        "/cancel — тіркеуден шығу\n"
+        "/stop — ойынды тоқтату (әкімші)\n"
+        "/next — келесі ойын хабарламасы\n"
+        "/rules — ережелер\n"
+        "/stats — топ статистикасы\n"
+        "/top — жалпы рейтинг (Топ-15)"
     )
 
 
@@ -86,9 +98,14 @@ async def main() -> None:
         token=config.tg_bot.token,
         default=DefaultBotProperties(parse_mode=ParseMode.HTML),
     )
+    coordinator = GameCoordinator(bot, db, config)
+
     dp = Dispatcher()
     dp["config"] = config
     dp["db"] = db
+    dp["coordinator"] = coordinator
+    dp.include_router(group_router)
+    dp.include_router(game_router)
     dp.include_router(core_router)
 
     try:
@@ -96,6 +113,7 @@ async def main() -> None:
         logger.info("ShadowKZ боты іске қосылды.")
         await dp.start_polling(bot)
     finally:
+        await coordinator.shutdown()
         await bot.session.close()
         await db.close()
         logger.info("Бот пен дерекқор байланысы жабылды.")
