@@ -7,6 +7,7 @@ from utils.game_engine import (
     NightAction,
     NightResult,
     assign_roles,
+    assign_roles_with_preferences,
     resolve_day_votes,
     resolve_night,
 )
@@ -16,6 +17,7 @@ __all__ = [
     "NightAction",
     "NightResult",
     "assign_roles",
+    "assign_roles_with_preferences",
     "resolve_day_votes",
     "resolve_night",
 ]

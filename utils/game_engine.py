@@ -37,6 +37,8 @@ class NightResult:
     saved_by_doctor: list[int] = field(default_factory=list)
     saved_by_bodyguard: list[int] = field(default_factory=list)
     lucky_dodges: list[int] = field(default_factory=list)
+    shields_consumed: list[int] = field(default_factory=list)
+    fake_docs_consumed: list[int] = field(default_factory=list)
     investigations: dict[int, str] = field(default_factory=dict)
     wanderer_reports: dict[int, str] = field(default_factory=dict)
     wizard_hints: dict[int, str] = field(default_factory=dict)
@@ -59,16 +61,65 @@ class DayVoteResult:
     bonus_winners: list[int] = field(default_factory=list)
 
 
+def assign_roles_with_preferences(
+    player_ids: Iterable[int],
+    preferred_teams: Optional[Mapping[int, str]] = None,
+    rng: Optional[random.Random] = None,
+) -> tuple[dict[int, str], dict[int, str]]:
+    """
+    Ойыншыларға 4–30 ережесіне сай рөл үлестіру, рөл билеттерін ескеріп.
+
+    Қайтарады:
+      - assignments: {user_id: role_key}
+      - used_tickets: {user_id: team} (тек нақты орындалған билеттер ғана)
+    """
+    ids = list(player_ids)
+    pool = build_role_pool(len(ids))
+    shuffler = rng if rng is not None else random.SystemRandom()
+    shuffler.shuffle(pool)
+
+    assignments: dict[int, str] = {}
+    used_tickets: dict[int, str] = {}
+
+    if preferred_teams:
+        # Команда бойынша қолжетімді рөлдерді топтау
+        roles_by_team: dict[str, list[str]] = {}
+        for role_key in pool:
+            team = ROLE_INFO[role_key].team
+            roles_by_team.setdefault(team, []).append(role_key)
+
+        pref_order = list(ids)
+        shuffler.shuffle(pref_order)
+        remaining_ids: list[int] = []
+        for uid in pref_order:
+            wanted = preferred_teams.get(uid)
+            if wanted and roles_by_team.get(wanted):
+                role_key = roles_by_team[wanted].pop()
+                assignments[uid] = role_key
+                used_tickets[uid] = wanted
+            else:
+                remaining_ids.append(uid)
+
+        remaining_pool: list[str] = []
+        for team_roles in roles_by_team.values():
+            remaining_pool.extend(team_roles)
+        shuffler.shuffle(remaining_pool)
+        for uid, role_key in zip(remaining_ids, remaining_pool):
+            assignments[uid] = role_key
+    else:
+        for uid, role_key in zip(ids, pool):
+            assignments[uid] = role_key
+
+    return assignments, used_tickets
+
+
 def assign_roles(
     player_ids: Iterable[int],
     rng: Optional[random.Random] = None,
 ) -> dict[int, str]:
     """Ойыншыларға 4–30 ережесіне сай рөлдерді кездейсоқ үлестіру."""
-    ids = list(player_ids)
-    pool = build_role_pool(len(ids))
-    shuffler = rng if rng is not None else random.SystemRandom()
-    shuffler.shuffle(pool)
-    return dict(zip(ids, pool))
+    assignments, _ = assign_roles_with_preferences(player_ids, rng=rng)
+    return assignments
 
 
 def _apply_succession(
@@ -123,18 +174,20 @@ def resolve_night(
     *,
     rng: Optional[random.Random] = None,
     fake_doc_users: Optional[set[int]] = None,
+    shield_users: Optional[set[int]] = None,
 ) -> NightResult:
     """
     Түн фазасын 6 кезеңді қатаң реттілікпен есептеу:
       1. Блоктау (Түнгі көбелек, Сиқыршы)
       2. Қорғау / Емдеу (Оққағар, Емші)
-      3. Шабуылдар (Бас жендет, Қаныпезер, Мерген) + Сәттібек (50%)
+      3. Шабуылдар (Бас жендет, Қаныпезер, Мерген) + Қалқан (shield) + Сәттібек (50%)
       4. Тексеру / Ақпарат (Тергеуші, Тілші, Сиқыршы жорамалы, Кезбе)
       5. Кек алу (Кекшіл) және Мерген қателігі
       6. Мұрагерлік (Бас жендет -> Жендет, Тергеуші -> Кіші тергеуші) және жеңіс тексеруі
     """
     chooser = rng if rng is not None else random.SystemRandom()
     fake_docs = fake_doc_users or set()
+    shields = shield_users or set()
 
     # Терең көшірме — бастапқы тізімді өзгертпеу үшін
     player_map: dict[int, dict[str, Any]] = {}
@@ -235,6 +288,11 @@ def resolve_night(
                 doctor_saved_set.add(doc_id)
             continue
 
+        # Дүкен қалқаны (shield) — бір реттік қорғаныс
+        if target_id in shields:
+            result.shields_consumed.append(target_id)
+            continue
+
         # Сәттібек пассивті қорғанысы (50%)
         if target["role"] == "lucky" and chooser.random() < 0.5:
             result.lucky_dodges.append(target_id)
@@ -249,6 +307,7 @@ def resolve_night(
 
     result.saved_by_bodyguard = sorted(bodyguard_saved_set)
     result.saved_by_doctor = sorted(doctor_saved_set)
+    result.shields_consumed.sort()
 
     # 4-КЕЗЕҢ: ТЕКСЕРУ ЖӘНЕ АҚПАРАТ (өлген тексеруші хабар жібере алмайды)
     acted_roles: list[str] = [
@@ -257,12 +316,17 @@ def resolve_night(
         if player_map[aid]["role"] in ROLE_INFO
     ]
 
+    fake_docs_used_set: set[int] = set()
     for actor_id, act in active_actions.items():
         if actor_id in killed_set or act.target_id is None:
             continue
         target = player_map[act.target_id]
         if act.action_type == "check":
-            shown_team = "peaceful" if act.target_id in fake_docs else target["team"]
+            if act.target_id in fake_docs and target["team"] != "peaceful":
+                shown_team = "peaceful"
+                fake_docs_used_set.add(act.target_id)
+            else:
+                shown_team = target["team"]
             team_label = TEAMS.get(shown_team or "", "Белгісіз")
             result.investigations[actor_id] = (
                 f"🕵 Тексеру нәтижесі: <b>{target['full_name']}</b> — <b>{team_label}</b>."
@@ -283,6 +347,8 @@ def resolve_night(
                 result.wizard_hints[actor_id] = (
                     "✨ Сиқырлы жорамал: бұл түн ерекше тыныш өтті."
                 )
+
+    result.fake_docs_consumed = sorted(fake_docs_used_set)
 
     # Кезбе пассивті есебі
     for uid, p in player_map.items():

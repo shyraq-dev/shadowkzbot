@@ -184,3 +184,22 @@ async def cmd_top(message: Message, db: Database) -> None:
             f"({row['games_won']}/{row['games_played']})"
         )
     await message.reply("\n".join(lines))
+
+
+@group_router.message(Command("suggest"))
+async def cmd_group_suggest(message: Message, db: Database) -> None:
+    """/suggest <мәтін> — топ атынан ұсыныс қалдыру"""
+    if message.from_user is None or message.text is None:
+        return
+    parts = message.text.split(maxsplit=1)
+    content = parts[1].strip() if len(parts) > 1 else ""
+    if len(content) < 3:
+        await message.reply("💡 Қолдану: <code>/suggest ұсыныс мәтіні</code>")
+        return
+    await db.get_or_create_user(
+        user_id=message.from_user.id,
+        full_name=message.from_user.full_name,
+        username=message.from_user.username,
+    )
+    sg_id = await db.add_suggestion(message.from_user.id, content[:2000], chat_id=message.chat.id)
+    await message.reply(f"✅ Ұсынысыңыз сақталды (#{sg_id}).")

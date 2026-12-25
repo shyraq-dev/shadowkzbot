@@ -16,7 +16,7 @@ from aiogram.types import Message
 
 from config import load_config, validate_config
 from database import ROLE_INFO, TEAMS, Database
-from handlers import GameCoordinator, game_router, group_router
+from handlers import GameCoordinator, game_router, group_router, private_router
 
 core_router = Router(name="core")
 
@@ -46,6 +46,8 @@ async def cmd_start(message: Message, db: Database) -> None:
         "<b>🎭 ShadowKZ ботына қош келдіңіз!</b>\n\n"
         "Қазақ тіліндегі Mafia ойыны (4–30 ойыншы, 16 рөл).\n"
         "Топта /game командасы арқылы ойын бастай аласыз.\n\n"
+        "• /profile — профиль және инвентарь\n"
+        "• /shop — дүкен және айырбастау\n"
         "• /roles — барлық рөлдер анықтамасы\n"
         "• /help — командалар тізімі"
     )
@@ -58,7 +60,11 @@ async def cmd_help(message: Message) -> None:
         "<b>ℹ️ Командалар</b>\n\n"
         "<b>Жеке:</b>\n"
         "/start — ботты бастау және тіркелу\n"
+        "/profile — профиль, баланс және инвентарь\n"
+        "/shop — дүкен, рөл билеттері және айырбастау\n"
         "/roles — 16 рөлдің сипаттамасы\n"
+        "/feedback — кері байланыс жіберу\n"
+        "/suggest — ұсыныс жіберу\n"
         "/help — осы хабарлама\n\n"
         "<b>Топта:</b>\n"
         "/game — ойынға тіркеуді бастау\n"
@@ -69,7 +75,8 @@ async def cmd_help(message: Message) -> None:
         "/next — келесі ойын хабарламасы\n"
         "/rules — ережелер\n"
         "/stats — топ статистикасы\n"
-        "/top — жалпы рейтинг (Топ-15)"
+        "/top — жалпы рейтинг (Топ-15)\n"
+        "/suggest — топтан ұсыныс жіберу"
     )
 
 
@@ -104,6 +111,7 @@ async def main() -> None:
     dp["config"] = config
     dp["db"] = db
     dp["coordinator"] = coordinator
+    dp.include_router(private_router)
     dp.include_router(group_router)
     dp.include_router(game_router)
     dp.include_router(core_router)

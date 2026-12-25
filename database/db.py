@@ -564,6 +564,139 @@ class Database:
         ) as cursor:
             return {int(row["user_id"]) for row in await cursor.fetchall()}
 
+    # -------------------- ATOMIC SHOP & EXCHANGE --------------------
+
+    async def exchange_currency(
+        self,
+        user_id: int,
+        from_currency: str,
+        from_amount: int,
+        to_currency: str,
+        to_amount: int,
+    ) -> dict[str, int]:
+        """Екі валюта арасында атомарлы айырбастау (race-condition қаупінсіз)"""
+        if from_currency not in _ALLOWED_CURRENCIES or to_currency not in _ALLOWED_CURRENCIES:
+            raise ValueError("Белгісіз валюта!")
+        if from_currency == to_currency:
+            raise ValueError("Бір валютаны өзіне айырбастауға болмайды!")
+        if from_amount <= 0 or to_amount <= 0:
+            raise ValueError("Айырбастау сомасы оң болуы керек!")
+
+        async with self._lock:
+            async with self.conn.execute(
+                "SELECT coins, diamonds FROM users WHERE user_id = ?",
+                (user_id,),
+            ) as cursor:
+                row = await cursor.fetchone()
+                if row is None:
+                    raise ValueError(f"Қолданушы табылмады: {user_id}")
+                balances = {"coins": int(row["coins"]), "diamonds": int(row["diamonds"])}
+
+            if balances[from_currency] < from_amount:
+                raise ValueError(f"{from_currency} жеткіліксіз!")
+
+            balances[from_currency] -= from_amount
+            balances[to_currency] += to_amount
+
+            await self.conn.execute(
+                """
+                UPDATE users
+                SET coins = ?, diamonds = ?, updated_at = datetime('now')
+                WHERE user_id = ?
+                """,
+                (balances["coins"], balances["diamonds"], user_id),
+            )
+            reason = f"exchange_{from_currency}_to_{to_currency}"
+            await self.conn.execute(
+                """
+                INSERT INTO transactions (user_id, currency, amount, reason)
+                VALUES (?, ?, ?, ?)
+                """,
+                (user_id, from_currency, -from_amount, reason),
+            )
+            await self.conn.execute(
+                """
+                INSERT INTO transactions (user_id, currency, amount, reason)
+                VALUES (?, ?, ?, ?)
+                """,
+                (user_id, to_currency, to_amount, reason),
+            )
+            await self.conn.commit()
+            return balances
+
+    async def buy_item(
+        self,
+        user_id: int,
+        item_key: str,
+        *,
+        cost_coins: int = 0,
+        cost_diamonds: int = 0,
+        quantity: int = 1,
+    ) -> dict[str, int]:
+        """Дүкеннен затты атомарлы сатып алу (баланс пен инвентарь бірге жаңарады)"""
+        if cost_coins < 0 or cost_diamonds < 0 or (cost_coins == 0 and cost_diamonds == 0):
+            raise ValueError("Сатып алу бағасы қате!")
+        if quantity <= 0:
+            raise ValueError("Зат саны оң болуы керек!")
+
+        total_coins = cost_coins * quantity
+        total_diamonds = cost_diamonds * quantity
+
+        async with self._lock:
+            async with self.conn.execute(
+                "SELECT coins, diamonds FROM users WHERE user_id = ?",
+                (user_id,),
+            ) as cursor:
+                row = await cursor.fetchone()
+                if row is None:
+                    raise ValueError(f"Қолданушы табылмады: {user_id}")
+                coins = int(row["coins"])
+                diamonds = int(row["diamonds"])
+
+            if coins < total_coins:
+                raise ValueError("coins жеткіліксіз!")
+            if diamonds < total_diamonds:
+                raise ValueError("diamonds жеткіліксіз!")
+
+            new_coins = coins - total_coins
+            new_diamonds = diamonds - total_diamonds
+
+            await self.conn.execute(
+                """
+                UPDATE users
+                SET coins = ?, diamonds = ?, updated_at = datetime('now')
+                WHERE user_id = ?
+                """,
+                (new_coins, new_diamonds, user_id),
+            )
+            await self.conn.execute(
+                """
+                INSERT INTO inventory (user_id, item_key, quantity)
+                VALUES (?, ?, ?)
+                ON CONFLICT(user_id, item_key) DO UPDATE SET
+                    quantity = quantity + excluded.quantity
+                """,
+                (user_id, item_key, quantity),
+            )
+            if total_coins:
+                await self.conn.execute(
+                    """
+                    INSERT INTO transactions (user_id, currency, amount, reason)
+                    VALUES (?, 'coins', ?, ?)
+                    """,
+                    (user_id, -total_coins, f"shop_buy_{item_key}"),
+                )
+            if total_diamonds:
+                await self.conn.execute(
+                    """
+                    INSERT INTO transactions (user_id, currency, amount, reason)
+                    VALUES (?, 'diamonds', ?, ?)
+                    """,
+                    (user_id, -total_diamonds, f"shop_buy_{item_key}"),
+                )
+            await self.conn.commit()
+            return {"coins": new_coins, "diamonds": new_diamonds}
+
     # -------------------- FEEDBACK & NOTIFICATIONS --------------------
 
     async def add_suggestion(self, user_id: int, content: str, chat_id: Optional[int] = None) -> int:

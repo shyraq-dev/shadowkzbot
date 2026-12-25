@@ -22,7 +22,7 @@ from keyboards import (
     voting_keyboard,
     wizard_choice_keyboard,
 )
-from utils import NightAction, assign_roles, resolve_day_votes, resolve_night
+from utils import NightAction, assign_roles_with_preferences, resolve_day_votes, resolve_night
 
 logger = logging.getLogger("shadowkz.coordinator")
 
@@ -212,7 +212,24 @@ class GameCoordinator:
             self._reg_deadlines.pop(chat_id, None)
 
             player_ids = [int(p["user_id"]) for p in players]
-            assigned = assign_roles(player_ids)
+            shadow_tickets = await self.db.get_users_with_item(player_ids, "role_shadow")
+            neutral_tickets = await self.db.get_users_with_item(player_ids, "role_neutral")
+            peaceful_tickets = await self.db.get_users_with_item(player_ids, "role_peaceful")
+            preferred_teams: dict[int, str] = {}
+            for uid in player_ids:
+                if uid in shadow_tickets:
+                    preferred_teams[uid] = "shadow"
+                elif uid in neutral_tickets:
+                    preferred_teams[uid] = "neutral"
+                elif uid in peaceful_tickets:
+                    preferred_teams[uid] = "peaceful"
+
+            assigned, used_tickets = assign_roles_with_preferences(
+                player_ids,
+                preferred_teams=preferred_teams,
+            )
+            for uid, team_key in used_tickets.items():
+                await self.db.consume_item(uid, f"role_{team_key}", 1)
             for uid, role_key in assigned.items():
                 await self.db.set_player_role(gid, uid, role_key)
 
@@ -354,8 +371,14 @@ class GameCoordinator:
             ]
             alive_ids = [int(p["user_id"]) for p in players if p["is_alive"]]
             fake_docs = await self.db.get_users_with_item(alive_ids, "fake_document")
+            shields = await self.db.get_users_with_item(alive_ids, "shield")
 
-            result = resolve_night(players, actions, fake_doc_users=fake_docs)
+            result = resolve_night(
+                players,
+                actions,
+                fake_doc_users=fake_docs,
+                shield_users=shields,
+            )
 
             # Дерекқорды жаңарту
             for uid in result.self_heal_used_by:
@@ -365,6 +388,12 @@ class GameCoordinator:
                 await self._safe_send(bg_id, "🛡 Сіз бүгін түнде біреудің өмірін сәтті қорғап қалдыңыз!")
             for doc_id in result.saved_by_doctor:
                 await self._safe_send(doc_id, "🩺 Сіздің еміңіз түнгі шабуылды тоқтатты!")
+            for uid in result.shields_consumed:
+                await self.db.consume_item(uid, "shield", 1)
+                await self._safe_send(uid, "🛡 Қалқаныңыз сізді түнгі шабуылдан қорғап қалды!")
+            for uid in result.fake_docs_consumed:
+                await self.db.consume_item(uid, "fake_document", 1)
+                await self._safe_send(uid, "📄 Жалған құжатыңыз Тергеушіні шатастырды!")
             for uid in result.killed_ids:
                 await self.db.kill_player(game_id, uid, day_number, result.death_reasons.get(uid, "night"))
             for uid, new_role in result.promotions.items():
