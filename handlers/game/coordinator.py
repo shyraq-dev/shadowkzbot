@@ -369,6 +369,7 @@ class GameCoordinator:
                 )
                 for a in raw_actions
             ]
+            group = await self.db.get_or_create_group(chat_id)
             alive_ids = [int(p["user_id"]) for p in players if p["is_alive"]]
             fake_docs = await self.db.get_users_with_item(alive_ids, "fake_document")
             shields = await self.db.get_users_with_item(alive_ids, "shield")
@@ -378,6 +379,7 @@ class GameCoordinator:
                 actions,
                 fake_doc_users=fake_docs,
                 shield_users=shields,
+                include_bonus_winners=bool(group.get("neutral_bonus_win", 1)),
             )
 
             # Дерекқорды жаңарту
@@ -505,7 +507,12 @@ class GameCoordinator:
                 for v in raw_votes
             }
 
-            result = resolve_day_votes(players, votes_map)
+            group = await self.db.get_or_create_group(chat_id)
+            result = resolve_day_votes(
+                players,
+                votes_map,
+                include_bonus_winners=bool(group.get("neutral_bonus_win", 1)),
+            )
             player_by_id = {int(p["user_id"]): p for p in players}
 
             if result.is_tie or result.eliminated_id is None:

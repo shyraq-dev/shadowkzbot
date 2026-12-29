@@ -47,10 +47,24 @@ class Database:
             self._conn = None
 
     async def init_db(self) -> None:
-        """Қосылып, барлық кестелер мен индекстерді құру"""
+        """Қосылып, барлық кестелер мен индекстерді құру (миграциямен)"""
         await self.connect()
         await self.conn.executescript(SCHEMA_SQL)
+        await self._migrate_schema()
         await self.conn.commit()
+
+    async def _migrate_schema(self) -> None:
+        """Ескі дерекқорларды жаңа бағандармен қауіпсіз жаңарту"""
+        async with self.conn.execute("PRAGMA table_info(groups)") as cursor:
+            columns = {str(row[1]) for row in await cursor.fetchall()}
+        if "neutral_bonus_win" not in columns:
+            await self.conn.execute(
+                """
+                ALTER TABLE groups
+                ADD COLUMN neutral_bonus_win INTEGER NOT NULL DEFAULT 1
+                CHECK (neutral_bonus_win IN (0, 1))
+                """
+            )
 
     # -------------------- USERS --------------------
 
@@ -250,7 +264,7 @@ class Database:
             INSERT INTO groups (chat_id, title)
             VALUES (?, ?)
             ON CONFLICT(chat_id) DO UPDATE SET
-                title = excluded.title,
+                title = CASE WHEN excluded.title != '' THEN excluded.title ELSE groups.title END,
                 updated_at = datetime('now')
             """,
             (chat_id, title),
@@ -263,6 +277,41 @@ class Database:
             row = await cursor.fetchone()
             assert row is not None
             return dict(row)
+
+    async def update_group_settings(self, chat_id: int, **updates: int) -> dict[str, Any]:
+        """Топ баптауларын қатаң тексерумен жаңарту"""
+        bounds: dict[str, tuple[int, int]] = {
+            "registration_time": (20, 300),
+            "night_time": (20, 180),
+            "discussion_time": (20, 300),
+            "voting_time": (20, 180),
+            "silent_mode": (0, 1),
+            "neutral_bonus_win": (0, 1),
+        }
+        if not updates:
+            raise ValueError("Жаңартылатын баптау көрсетілмеді!")
+
+        fields: list[str] = []
+        params: list[int] = []
+        for key, value in updates.items():
+            if key not in bounds:
+                raise ValueError(f"Белгісіз баптау: {key!r}")
+            lo, hi = bounds[key]
+            int_val = int(value)
+            if not (lo <= int_val <= hi):
+                raise ValueError(f"{key} мәні {lo}–{hi} аралығында болуы керек!")
+            fields.append(f"{key} = ?")
+            params.append(int_val)
+
+        await self.get_or_create_group(chat_id)
+        fields.append("updated_at = datetime('now')")
+        params.append(chat_id)
+        await self.conn.execute(
+            f"UPDATE groups SET {', '.join(fields)} WHERE chat_id = ?",
+            params,
+        )
+        await self.conn.commit()
+        return await self.get_or_create_group(chat_id)
 
     # -------------------- GAMES --------------------
 

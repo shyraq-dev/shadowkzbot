@@ -397,6 +397,7 @@ CREATE TABLE IF NOT EXISTS groups (
     discussion_time INTEGER NOT NULL DEFAULT 60,
     voting_time INTEGER NOT NULL DEFAULT 45,
     silent_mode INTEGER NOT NULL DEFAULT 0 CHECK (silent_mode IN (0, 1)),
+    neutral_bonus_win INTEGER NOT NULL DEFAULT 1 CHECK (neutral_bonus_win IN (0, 1)),
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );

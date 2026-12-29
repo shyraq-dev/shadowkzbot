@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections import Counter
 from dataclasses import dataclass, field
+import html
 import random
 from typing import Any, Iterable, Mapping, Optional
 
@@ -175,6 +176,7 @@ def resolve_night(
     rng: Optional[random.Random] = None,
     fake_doc_users: Optional[set[int]] = None,
     shield_users: Optional[set[int]] = None,
+    include_bonus_winners: bool = True,
 ) -> NightResult:
     """
     Түн фазасын 6 кезеңді қатаң реттілікпен есептеу:
@@ -274,6 +276,7 @@ def resolve_night(
     sniper_killed_peaceful: list[int] = []
     bodyguard_saved_set: set[int] = set()
     doctor_saved_set: set[int] = set()
+    saved_target_ids: set[int] = set()
 
     for target_id, attackers in attackers_by_target.items():
         target = player_map[target_id]
@@ -281,6 +284,7 @@ def resolve_night(
         doc_list = doctors_on_target.get(target_id, [])
 
         if bg_list or doc_list:
+            saved_target_ids.add(target_id)
             for bg_id in bg_list:
                 bodyguard_saved_set.add(bg_id)
                 player_map[bg_id]["saved_count"] += 1
@@ -290,6 +294,7 @@ def resolve_night(
 
         # Дүкен қалқаны (shield) — бір реттік қорғаныс
         if target_id in shields:
+            saved_target_ids.add(target_id)
             result.shields_consumed.append(target_id)
             continue
 
@@ -321,6 +326,7 @@ def resolve_night(
         if actor_id in killed_set or act.target_id is None:
             continue
         target = player_map[act.target_id]
+        safe_target_name = html.escape(str(target["full_name"]))
         if act.action_type == "check":
             if act.target_id in fake_docs and target["team"] != "peaceful":
                 shown_team = "peaceful"
@@ -329,13 +335,13 @@ def resolve_night(
                 shown_team = target["team"]
             team_label = TEAMS.get(shown_team or "", "Белгісіз")
             result.investigations[actor_id] = (
-                f"🕵 Тексеру нәтижесі: <b>{target['full_name']}</b> — <b>{team_label}</b>."
+                f"🕵 Тексеру нәтижесі: <b>{safe_target_name}</b> — <b>{team_label}</b>."
             )
         elif act.action_type == "inspect":
             role_def = ROLE_INFO.get(target["role"] or "")
             role_label = role_def.label if role_def else "Белгісіз"
             result.investigations[actor_id] = (
-                f"📰 Тілші дерегі: <b>{target['full_name']}</b> — <b>{role_label}</b>."
+                f"📰 Тілші дерегі: <b>{safe_target_name}</b> — <b>{role_label}</b>."
             )
         elif act.action_type == "hint":
             if acted_roles:
@@ -350,14 +356,37 @@ def resolve_night(
 
     result.fake_docs_consumed = sorted(fake_docs_used_set)
 
-    # Кезбе пассивті есебі
+    # Кезбе пассивті есебі (нақты түнгі оқиғаларға негізделген)
+    wanderer_clues: list[str] = []
+    for tid in sorted(saved_target_ids):
+        tname = html.escape(str(player_map[tid]["full_name"]))
+        wanderer_clues.append(
+            f"🚶 Кезбе бақылауы: түнде <b>{tname}</b> үйінің маңында арпалыс болды, бірақ ол аман қалды!"
+        )
+    for tid in result.lucky_dodges:
+        tname = html.escape(str(player_map[tid]["full_name"]))
+        wanderer_clues.append(
+            f"🚶 Кезбе бақылауы: түнде <b>{tname}</b> ғажайыппен қауіптен құтылып кетті!"
+        )
+    for tid in sorted(result.blocked_ids):
+        tname = html.escape(str(player_map[tid]["full_name"]))
+        wanderer_clues.append(
+            f"🚶 Кезбе бақылауы: түнде біреу <b>{tname}</b> ойыншысының жолын кесті."
+        )
+    for aid, act in active_actions.items():
+        if act.target_id is None:
+            continue
+        role_key = player_map[aid]["role"]
+        if role_key in ROLE_INFO:
+            tname = html.escape(str(player_map[act.target_id]["full_name"]))
+            wanderer_clues.append(
+                f"🚶 Кезбе бақылауы: түнде <b>{tname}</b> үйіне <b>{ROLE_INFO[role_key].label}</b> барғанын байқадың."
+            )
+
     for uid, p in player_map.items():
         if p["is_alive"] and p["role"] == "wanderer" and uid not in result.blocked_ids and uid not in killed_set:
-            if acted_roles:
-                clue = chooser.choice(acted_roles)
-                result.wanderer_reports[uid] = (
-                    f"🚶 Кезбе бақылауы: түнде қалада <b>{clue}</b> белсенді болғанын байқадың."
-                )
+            if wanderer_clues:
+                result.wanderer_reports[uid] = chooser.choice(wanderer_clues)
             else:
                 result.wanderer_reports[uid] = (
                     "🚶 Кезбе бақылауы: түнде көше тып-тыныш болды."
@@ -390,7 +419,7 @@ def resolve_night(
 
     alive_list = [p for p in player_map.values() if p["is_alive"]]
     result.winner = check_winner(alive_list)
-    if result.winner is not None:
+    if result.winner is not None and include_bonus_winners:
         result.bonus_winners = get_bonus_winners(player_map.values())
 
     return result
@@ -401,6 +430,7 @@ def resolve_day_votes(
     votes: Mapping[int, Optional[int]],
     *,
     rng: Optional[random.Random] = None,
+    include_bonus_winners: bool = True,
 ) -> DayVoteResult:
     """
     Күндізгі дауыс беруді есептеу.
@@ -464,7 +494,7 @@ def resolve_day_votes(
 
     alive_list = [p for p in player_map.values() if p["is_alive"]]
     result.winner = check_winner(alive_list)
-    if result.winner is not None:
+    if result.winner is not None and include_bonus_winners:
         result.bonus_winners = get_bonus_winners(player_map.values())
 
     return result

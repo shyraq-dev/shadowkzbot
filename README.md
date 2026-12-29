@@ -2,7 +2,7 @@
 
 Қазақ тіліндегі Mafia ойыны ботының жобасы. 16 рөл, ойын логикасы, экономика жүйесі және статистика жоспарланған.
 
-> **Ағымдағы күйі:** ✅ `v1.0` негізгі функционал дайын (ойын циклі, 16 рөл, дүкен, айырбастау, профиль, статистика және 32 unit-тест).
+> **Ағымдағы күйі:** ✅ `v1.1` дайын (`v1.0` толық функционал + `/settings`, үнсіз режим, Кезбе бақылауы, бейтарап бонус баптауы, GitHub Actions CI және unit-тесттер).
 
 [![Python](https://img.shields.io/badge/Python-3.10+-blue.svg)](https://python.org)
 [![aiogram](https://img.shields.io/badge/aiogram-3.24-blue.svg)](https://docs.aiogram.dev)
@@ -290,12 +290,17 @@ shadowkzbot/
 ├── keyboards/                 # Батырмалар
 │   ├── __init__.py            # Экспорттар
 │   ├── game.py                # Тіркеу, түн, Сиқыршы, дауыс беру
-│   └── private.py             # Дүкен, айырбастау, инвентарь
+│   ├── private.py             # Дүкен, айырбастау, инвентарь
+│   └── settings.py            # Топ баптаулары (/settings)
+│
+├── filters/                   # Фильтрлер
+│   ├── __init__.py            # Экспорттар
+│   └── admin.py               # Топ әкімшісі / бот иесін тексеру
 │
 ├── handlers/                  # Хэндлерлер
 │   ├── __init__.py            # Экспорттар
 │   ├── group/
-│   │   └── commands.py        # /game, /extend, /begin, /cancel, /stop, /next, /rules, /stats, /top, /suggest
+│   │   └── commands.py        # /game, /extend, /begin, /cancel, /stop, /next, /settings, үнсіз режим, /rules, /stats, /top, /suggest
 │   ├── game/
 │   │   ├── coordinator.py     # Таймерлер, билеттер, заттар және фазалар
 │   │   └── callbacks.py       # join, leave, wizard_mode, night, vote
@@ -305,9 +310,10 @@ shadowkzbot/
 ├── tests/                     # Unit-тесттер
 │   ├── test_core.py           # Конфиг, баланс, жеңіс шарттары, схема
 │   ├── test_game_engine.py    # Түн/күн фазасының 18 сценарийі
-│   └── test_economy_and_items.py # Дүкен, айырбастау, қалқан, құжат, билеттер
+│   ├── test_economy_and_items.py # Дүкен, айырбастау, қалқан, құжат, билеттер
+│   └── test_v1_1.py           # Миграция, /settings, Wanderer, бейтарап бонус
 │
-└── filters/                   # Фильтрлер (жоспар)
+└── .github/workflows/ci.yml   # GitHub Actions CI (Python 3.10 & 3.12)
 ```
 
 ### Жаңа рөл қосу
@@ -350,7 +356,7 @@ python config.py
 
 ## 📈 Roadmap
 
-### v1.0 ✅ (Қазір)
+### v1.0 ✅
 - [x] `config.py` (`4–30` ойыншы, `n // 3` формуласы, валидация, арбитражсыз экономика)
 - [x] `database/` (`models.py`: 16 рөл, `build_role_pool`, `check_winner`, 12 кесте; `db.py`: асинхронды CRUD + атомарлы дүкен/айырбастау)
 - [x] `utils/game_engine.py` (6 кезеңді түн фазасы, дауыс беру, кек алу, мұрагерлік, `shield`, `fake_document`, рөл билеттері)
@@ -358,11 +364,12 @@ python config.py
 - [x] `main.py` (`aiogram 3.x`, барлық роутерлер мен graceful shutdown)
 - [x] `tests/` (32 unit-тест)
 
-### v1.1 (Жоспар)
-- [ ] `/settings`
-- [ ] Үнсіз режим
-- [ ] Wanderer толық логика
-- [ ] Бейтарап жеңістерді баптау
+### v1.1 ✅ (Қазір)
+- [x] `/settings` (таймерлер, үнсіз режим, бейтарап бонус)
+- [x] Үнсіз режим (түн кезінде және өлілер хабарламасын өшіру)
+- [x] Wanderer (`Кезбе`) толық оқиға логикасы
+- [x] Бейтарап жеңістерді баптау (`neutral_bonus_win` + схема миграциясы)
+- [x] `filters/` модулі және GitHub Actions CI (`ci.yml`)
 
 ### v2.0 (Болашақ)
 - [ ] Төлем (YooKassa/Kaspi)

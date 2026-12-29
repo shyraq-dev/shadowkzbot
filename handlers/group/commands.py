@@ -8,26 +8,33 @@ from __future__ import annotations
 import html
 
 from aiogram import Bot, F, Router
-from aiogram.enums import ChatMemberStatus, ChatType
+from aiogram.enums import ChatType
+from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError
 from aiogram.filters import Command
-from aiogram.types import Message
+from aiogram.types import CallbackQuery, Message
 
 from config import Config
 from database import Database
+from filters import is_group_admin_or_owner
 from handlers.game.coordinator import GameCoordinator
+from keyboards import TIMER_PRESETS, next_timer_preset, settings_keyboard
 
 group_router = Router(name="group_commands")
 group_router.message.filter(F.chat.type.in_({ChatType.GROUP, ChatType.SUPERGROUP}))
 
 
-async def _is_admin_or_owner(bot: Bot, chat_id: int, user_id: int, owner_id: int) -> bool:
-    if user_id == owner_id:
-        return True
-    try:
-        member = await bot.get_chat_member(chat_id, user_id)
-        return member.status in {ChatMemberStatus.ADMINISTRATOR, ChatMemberStatus.CREATOR}
-    except Exception:
-        return False
+def _format_settings_text(group: dict) -> str:
+    silent = "ҚОСУЛЫ (өлілер мен түн кезіндегі хабарламалар өшіріледі)" if group.get("silent_mode") else "ӨШІРУЛІ"
+    bonus = "ҚОСУЛЫ (🛡, 🗣, ✨ жеке жеңісі есептеледі)" if group.get("neutral_bonus_win", 1) else "ӨШІРУЛІ"
+    return (
+        "<b>⚙️ Топ баптаулары</b>\n\n"
+        f"⏱ Тіркеу: <b>{group.get('registration_time', 60)} сек</b>\n"
+        f"🌙 Түн: <b>{group.get('night_time', 60)} сек</b>\n"
+        f"💬 Талқылау: <b>{group.get('discussion_time', 60)} сек</b>\n"
+        f"🗳 Дауыс беру: <b>{group.get('voting_time', 45)} сек</b>\n"
+        f"🔇 Үнсіз режим: <b>{silent}</b>\n"
+        f"⚖️ Бейтарап бонус: <b>{bonus}</b>"
+    )
 
 
 @group_router.message(Command("game"))
@@ -64,7 +71,7 @@ async def cmd_begin(
     """/begin немесе /startgame — тіркелгендермен ойынды бірден бастау"""
     if message.from_user is None:
         return
-    if not await _is_admin_or_owner(bot, message.chat.id, message.from_user.id, config.tg_bot.owner_id):
+    if not await is_group_admin_or_owner(bot, message.chat.id, message.from_user.id, config.tg_bot.owner_id):
         await message.reply("⚠️ Ойынды мерзімінен бұрын тек топ әкімшісі бастай алады.")
         return
     ok, text = await coordinator.begin_game(message.chat.id)
@@ -101,7 +108,7 @@ async def cmd_stop(
     """/stop — белсенді ойынды тоқтату (әкімші/иесі)"""
     if message.from_user is None:
         return
-    if not await _is_admin_or_owner(bot, message.chat.id, message.from_user.id, config.tg_bot.owner_id):
+    if not await is_group_admin_or_owner(bot, message.chat.id, message.from_user.id, config.tg_bot.owner_id):
         await message.reply("⚠️ Ойынды тек топ әкімшісі тоқтата алады.")
         return
     stopped = await coordinator.cancel_game(message.chat.id)
@@ -203,3 +210,93 @@ async def cmd_group_suggest(message: Message, db: Database) -> None:
     )
     sg_id = await db.add_suggestion(message.from_user.id, content[:2000], chat_id=message.chat.id)
     await message.reply(f"✅ Ұсынысыңыз сақталды (#{sg_id}).")
+
+
+@group_router.message(Command("settings"))
+async def cmd_settings(
+    message: Message,
+    bot: Bot,
+    config: Config,
+    db: Database,
+) -> None:
+    """/settings — топ баптауларын ашу (тек әкімші/иесі)"""
+    if message.from_user is None:
+        return
+    if not await is_group_admin_or_owner(bot, message.chat.id, message.from_user.id, config.tg_bot.owner_id):
+        await message.reply("⚠️ Баптауларды тек топ әкімшісі өзгерте алады.")
+        return
+    group = await db.get_or_create_group(message.chat.id, message.chat.title or "")
+    await message.reply(_format_settings_text(group), reply_markup=settings_keyboard(group))
+
+
+@group_router.callback_query(F.data.startswith("settings:"))
+async def cb_settings(
+    callback: CallbackQuery,
+    bot: Bot,
+    config: Config,
+    db: Database,
+) -> None:
+    if callback.from_user is None or callback.message is None or callback.data is None:
+        return
+    chat_id = callback.message.chat.id
+    if callback.message.chat.type not in {ChatType.GROUP, ChatType.SUPERGROUP}:
+        await callback.answer("Бұл баптау тек топта жұмыс істейді.", show_alert=True)
+        return
+    if not await is_group_admin_or_owner(bot, chat_id, callback.from_user.id, config.tg_bot.owner_id):
+        await callback.answer("Тек топ әкімшісі өзгерте алады!", show_alert=True)
+        return
+
+    parts = callback.data.split(":")
+    action = parts[1] if len(parts) > 1 else ""
+
+    if action == "close":
+        await callback.answer("Жабылды.")
+        try:
+            await callback.message.delete()
+        except (TelegramBadRequest, TelegramForbiddenError):
+            await callback.message.edit_reply_markup(reply_markup=None)
+        return
+
+    group = await db.get_or_create_group(chat_id)
+    if action == "cycle" and len(parts) == 3 and parts[2] in TIMER_PRESETS:
+        key = parts[2]
+        new_val = next_timer_preset(key, int(group.get(key, TIMER_PRESETS[key][0])))
+        group = await db.update_group_settings(chat_id, **{key: new_val})
+        await callback.answer(f"Жаңартылды: {new_val} сек")
+    elif action == "toggle" and len(parts) == 3 and parts[2] in {"silent_mode", "neutral_bonus_win"}:
+        key = parts[2]
+        new_val = 0 if bool(group.get(key, 0)) else 1
+        group = await db.update_group_settings(chat_id, **{key: new_val})
+        await callback.answer("Қосылды" if new_val else "Өшірілді")
+    else:
+        await callback.answer("Қате сұраныс.", show_alert=True)
+        return
+
+    await callback.message.edit_text(_format_settings_text(group), reply_markup=settings_keyboard(group))
+
+
+@group_router.message(F.text.is_(None) | ~F.text.startswith("/"))
+async def enforce_silent_mode(message: Message, db: Database) -> None:
+    """Үнсіз режим қосулы болса, түн кезінде немесе өлген ойыншы хабарламаларын өшіру"""
+    if message.from_user is None:
+        return
+
+    game = await db.get_active_game(message.chat.id)
+    if game is None or game["status"] not in {"night", "discussion", "voting"}:
+        return
+
+    group = await db.get_or_create_group(message.chat.id)
+    if not bool(group.get("silent_mode", 0)):
+        return
+
+    should_delete = game["status"] == "night"
+    if not should_delete:
+        player = await db.get_player(int(game["game_id"]), message.from_user.id)
+        if player is not None and not player["is_alive"]:
+            should_delete = True
+
+    if should_delete:
+        try:
+            await message.delete()
+        except (TelegramBadRequest, TelegramForbiddenError):
+            pass
